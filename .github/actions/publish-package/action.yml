@@ -1,0 +1,74 @@
+name: Publish a package
+description: >-
+  Packages a directory holding bin/, lib/ and share/ as
+  <project>/<component>/<version>/<component>-<version>-linux-<arch>.tar.gz with a .sha256 and
+  uploads both. A version that is already uploaded is never changed.
+
+inputs:
+  project:
+    description: First part of the object path (e.g. mina)
+    required: true
+  component:
+    description: Package name, the group_vars key (e.g. validator)
+    required: true
+  version:
+    description: Package version
+    required: true
+  dir:
+    description: Package directory
+    required: true
+  source:
+    description: Where the files came from, written to manifest.txt (e.g. image digest or git tag)
+    required: true
+  platform:
+    description: Platform of the files
+    default: linux/amd64
+  acl:
+    description: Canned ACL for uploads; empty skips it (Cloudflare R2 has no object ACLs)
+    default: public-read
+  bucket:
+    description: Bucket name
+    required: true
+  region:
+    description: Bucket region (auto for Cloudflare R2)
+    required: true
+  endpoint:
+    description: S3 endpoint; empty means https://<region>.digitaloceanspaces.com
+    default: ""
+  access_key:
+    description: Access key ID
+    required: true
+  secret_key:
+    description: Secret access key
+    required: true
+
+outputs:
+  key:
+    description: Object path of the package
+    value: ${{ steps.publish.outputs.key }}
+  sha256:
+    description: sha256 of the package
+    value: ${{ steps.publish.outputs.sha256 }}
+  uploaded:
+    description: true when this run uploaded it, false when it was already there
+    value: ${{ steps.publish.outputs.uploaded }}
+
+runs:
+  using: composite
+  steps:
+    - id: publish
+      shell: bash
+      env:
+        PROJECT: ${{ inputs.project }}
+        COMPONENT: ${{ inputs.component }}
+        VERSION: ${{ inputs.version }}
+        DIR: ${{ inputs.dir }}
+        SOURCE: ${{ inputs.source }}
+        PLATFORM: ${{ inputs.platform }}
+        ACL: ${{ inputs.acl }}
+        STORAGE_BUCKET: ${{ inputs.bucket }}
+        STORAGE_REGION: ${{ inputs.region }}
+        STORAGE_ENDPOINT: ${{ inputs.endpoint }}
+        AWS_ACCESS_KEY_ID: ${{ inputs.access_key }}
+        AWS_SECRET_ACCESS_KEY: ${{ inputs.secret_key }}
+      run: bash "$GITHUB_ACTION_PATH/publish.sh"

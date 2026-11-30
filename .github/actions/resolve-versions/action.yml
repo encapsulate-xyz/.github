@@ -1,0 +1,76 @@
+name: Resolve versions to publish
+description: >-
+  Reads the version and image of a component from each env vars file (merged over the base file)
+  and outputs the versions that have no package in the bucket yet. Needs the repository checked out.
+
+inputs:
+  project:
+    description: First part of the object path (e.g. mina)
+    required: true
+  component:
+    description: Package name, the group_vars key (e.g. validator)
+    required: true
+  version_key:
+    description: yq path of the version, which is also the image tag (e.g. .mina.validator.version)
+    required: true
+  image_key:
+    description: yq path of the image without tag (e.g. .mina.validator.source_url)
+    required: true
+  files:
+    description: >-
+      One rule per line, "<path in image> -> <bin|lib|share>/<name>". {.yq.path} is replaced with
+      that value from the merged vars.
+    required: true
+  base_file:
+    description: Vars file merged under each env file
+    default: group_vars/all.yml
+  env_files:
+    description: Space separated env vars files
+    default: group_vars/mainnet.yml group_vars/testnet.yml
+  platform:
+    description: Image platform
+    default: linux/amd64
+  bucket:
+    description: Bucket name
+    required: true
+  region:
+    description: Bucket region (auto for Cloudflare R2)
+    required: true
+  endpoint:
+    description: S3 endpoint; empty means https://<region>.digitaloceanspaces.com
+    default: ""
+  access_key:
+    description: Access key ID
+    required: true
+  secret_key:
+    description: Secret access key
+    required: true
+
+outputs:
+  matrix:
+    description: 'JSON list of {"version", "image", "files"} with the file rules resolved'
+    value: ${{ steps.resolve.outputs.matrix }}
+  count:
+    description: Number of versions in matrix
+    value: ${{ steps.resolve.outputs.count }}
+
+runs:
+  using: composite
+  steps:
+    - id: resolve
+      shell: bash
+      env:
+        PROJECT: ${{ inputs.project }}
+        COMPONENT: ${{ inputs.component }}
+        VERSION_KEY: ${{ inputs.version_key }}
+        IMAGE_KEY: ${{ inputs.image_key }}
+        FILES: ${{ inputs.files }}
+        BASE_FILE: ${{ inputs.base_file }}
+        ENV_FILES: ${{ inputs.env_files }}
+        PLATFORM: ${{ inputs.platform }}
+        STORAGE_BUCKET: ${{ inputs.bucket }}
+        STORAGE_REGION: ${{ inputs.region }}
+        STORAGE_ENDPOINT: ${{ inputs.endpoint }}
+        AWS_ACCESS_KEY_ID: ${{ inputs.access_key }}
+        AWS_SECRET_ACCESS_KEY: ${{ inputs.secret_key }}
+      run: bash "$GITHUB_ACTION_PATH/resolve.sh"

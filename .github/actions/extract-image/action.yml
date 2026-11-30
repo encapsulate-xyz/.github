@@ -1,0 +1,33 @@
+name: Extract files from an image
+description: Copies files out of a Docker image into a package directory (bin/, lib/, share/).
+
+inputs:
+  image:
+    description: Image with tag (e.g. minaprotocol/mina-daemon:4.0.4-c9e2eac-noble-mainnet)
+    required: true
+  files:
+    description: One rule per line, "<path in image> -> <bin|lib|share>/<name>"
+    required: true
+  dir:
+    description: Package directory to create; must not exist or be empty
+    required: true
+  platform:
+    description: Image platform
+    default: linux/amd64
+
+outputs:
+  digest:
+    description: Image digest (<name>@sha256:...)
+    value: ${{ steps.extract.outputs.digest }}
+
+runs:
+  using: composite
+  steps:
+    - id: extract
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        FILES: ${{ inputs.files }}
+        DIR: ${{ inputs.dir }}
+        PLATFORM: ${{ inputs.platform }}
+      run: bash "$GITHUB_ACTION_PATH/extract.sh"
