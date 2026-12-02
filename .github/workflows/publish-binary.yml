@@ -1,0 +1,134 @@
+name: Publish binary
+
+on:
+  workflow_call:
+    inputs:
+      project:
+        description: Project name, the first part of the object path (e.g. mina)
+        type: string
+        required: true
+      component:
+        description: Package name, the group_vars key (e.g. validator)
+        type: string
+        required: true
+      version_key:
+        description: yq path of the version, which is also the image tag (e.g. .mina.validator.version)
+        type: string
+        required: true
+      image_key:
+        description: yq path of the image without tag (e.g. .mina.validator.source_url)
+        type: string
+        required: true
+      files:
+        description: >-
+          One rule per line, "<path in image> -> <bin|lib|share>/<name>". {.yq.path} in a rule is
+          replaced with that value from the merged vars. Empty lines and lines starting with # are skipped.
+          When the rules of a published version change, its package is replaced at the same path.
+        type: string
+        required: true
+      base_file:
+        description: Vars file merged under each env file
+        type: string
+        default: group_vars/all.yml
+      env_files:
+        description: Space separated env vars files, one package per distinct version
+        type: string
+        default: group_vars/mainnet.yml group_vars/testnet.yml
+      platform:
+        description: Image platform
+        type: string
+        default: linux/amd64
+      acl:
+        description: Canned ACL for uploads; empty skips it (Cloudflare R2 has no object ACLs)
+        type: string
+        default: public-read
+    # Kept as secrets of the publish-binary environment in the calling repo, limited to its main
+    # branch, so a push to another branch can't upload. Not required: GitHub doesn't say whether a
+    # secret that only exists in an environment passes that check, and the scripts fail on an empty one.
+    secrets:
+      SPACES_ACCESS_KEY:
+        required: false
+      SPACES_SECRET_KEY:
+        required: false
+      SPACES_BUCKET:
+        required: false
+      SPACES_REGION:
+        required: false
+      SPACES_ENDPOINT:
+        description: S3 endpoint; when empty, https://<SPACES_REGION>.digitaloceanspaces.com
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    name: Find versions to publish
+    runs-on: ubuntu-24.04
+    environment: publish-binary
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+      count: ${{ steps.resolve.outputs.count }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Resolve versions
+        id: resolve
+        uses: encapsulate-xyz/.github/.github/actions/resolve-versions@main
+        with:
+          project: ${{ inputs.project }}
+          component: ${{ inputs.component }}
+          version_key: ${{ inputs.version_key }}
+          image_key: ${{ inputs.image_key }}
+          files: ${{ inputs.files }}
+          base_file: ${{ inputs.base_file }}
+          env_files: ${{ inputs.env_files }}
+          platform: ${{ inputs.platform }}
+          bucket: ${{ secrets.SPACES_BUCKET }}
+          region: ${{ secrets.SPACES_REGION }}
+          endpoint: ${{ secrets.SPACES_ENDPOINT }}
+          access_key: ${{ secrets.SPACES_ACCESS_KEY }}
+          secret_key: ${{ secrets.SPACES_SECRET_KEY }}
+
+  publish:
+    name: Publish ${{ matrix.version }}
+    needs: resolve
+    if: needs.resolve.outputs.count != '0'
+    runs-on: ubuntu-24.04
+    environment: publish-binary
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.resolve.outputs.matrix) }}
+    concurrency:
+      group: publish-binary-${{ github.repository }}-${{ inputs.component }}-${{ matrix.version }}
+      cancel-in-progress: false
+    steps:
+      - name: Extract files from the image
+        id: extract
+        uses: encapsulate-xyz/.github/.github/actions/extract-image@main
+        with:
+          image: ${{ matrix.image }}:${{ matrix.version }}
+          files: ${{ matrix.files }}
+          dir: ${{ runner.temp }}/package
+          platform: ${{ inputs.platform }}
+
+      - name: Publish the package
+        uses: encapsulate-xyz/.github/.github/actions/publish-package@main
+        with:
+          project: ${{ inputs.project }}
+          component: ${{ inputs.component }}
+          version: ${{ matrix.version }}
+          recipe: ${{ matrix.files }}
+          dir: ${{ runner.temp }}/package
+          source: ${{ steps.extract.outputs.digest }}
+          platform: ${{ inputs.platform }}
+          acl: ${{ inputs.acl }}
+          bucket: ${{ secrets.SPACES_BUCKET }}
+          region: ${{ secrets.SPACES_REGION }}
+          endpoint: ${{ secrets.SPACES_ENDPOINT }}
+          access_key: ${{ secrets.SPACES_ACCESS_KEY }}
+          secret_key: ${{ secrets.SPACES_SECRET_KEY }}
