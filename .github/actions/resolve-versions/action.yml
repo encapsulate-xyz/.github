@@ -1,7 +1,8 @@
 name: Resolve versions to publish
 description: >-
   Reads the version and image of a component from each env vars file (merged over the base file)
-  and outputs the versions that have no package in the bucket yet. Needs the repository checked out.
+  and outputs the versions that have no package in the bucket yet, or whose package was built from
+  other file rules. Needs the repository checked out.
 
 inputs:
   project:

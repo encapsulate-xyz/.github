@@ -23,6 +23,7 @@ on:
         description: >-
           One rule per line, "<path in image> -> <bin|lib|share>/<name>". {.yq.path} in a rule is
           replaced with that value from the merged vars. Empty lines and lines starting with # are skipped.
+          When the rules of a published version change, its package is replaced at the same path.
         type: string
         required: true
       base_file:
@@ -41,15 +42,18 @@ on:
         description: Canned ACL for uploads; empty skips it (Cloudflare R2 has no object ACLs)
         type: string
         default: public-read
+    # Kept as secrets of the publish-binary environment in the calling repo, limited to its main
+    # branch, so a push to another branch can't upload. Not required: GitHub doesn't say whether a
+    # secret that only exists in an environment passes that check, and the scripts fail on an empty one.
     secrets:
       SPACES_ACCESS_KEY:
-        required: true
+        required: false
       SPACES_SECRET_KEY:
-        required: true
+        required: false
       SPACES_BUCKET:
-        required: true
+        required: false
       SPACES_REGION:
-        required: true
+        required: false
       SPACES_ENDPOINT:
         description: S3 endpoint; when empty, https://<SPACES_REGION>.digitaloceanspaces.com
         required: false
@@ -61,6 +65,7 @@ jobs:
   resolve:
     name: Find versions to publish
     runs-on: ubuntu-24.04
+    environment: publish-binary
     timeout-minutes: 10
     outputs:
       matrix: ${{ steps.resolve.outputs.matrix }}
@@ -92,6 +97,7 @@ jobs:
     needs: resolve
     if: needs.resolve.outputs.count != '0'
     runs-on: ubuntu-24.04
+    environment: publish-binary
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -116,6 +122,7 @@ jobs:
           project: ${{ inputs.project }}
           component: ${{ inputs.component }}
           version: ${{ matrix.version }}
+          recipe: ${{ matrix.files }}
           dir: ${{ runner.temp }}/package
           source: ${{ steps.extract.outputs.digest }}
           platform: ${{ inputs.platform }}

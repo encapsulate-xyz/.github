@@ -1,8 +1,9 @@
 name: Publish a package
 description: >-
   Packages a directory holding bin/, lib/ and share/ as
-  <project>/<component>/<version>/<component>-<version>-linux-<arch>.tar.gz with a .sha256 and
-  uploads both. A version that is already uploaded is never changed.
+  <project>/<component>/<version>/<component>-<version>-linux-<arch>.tar.gz and uploads it with a
+  .sha256 and a .manifest.txt. A package already uploaded from the same recipe is kept; one uploaded
+  from another recipe is copied to <version>/replaced/<time>/ and replaced.
 
 inputs:
   project:
@@ -20,6 +21,11 @@ inputs:
   source:
     description: Where the files came from, written to manifest.txt (e.g. image digest or git tag)
     required: true
+  recipe:
+    description: >-
+      What the package is built from (e.g. the file rules), written to manifest.txt. When it differs from
+      the recipe of the uploaded package, the package is replaced. Empty keeps any uploaded package.
+    default: ""
   platform:
     description: Platform of the files
     default: linux/amd64
@@ -52,6 +58,9 @@ outputs:
   uploaded:
     description: true when this run uploaded it, false when it was already there
     value: ${{ steps.publish.outputs.uploaded }}
+  replaced:
+    description: true when this run replaced a package uploaded from another recipe
+    value: ${{ steps.publish.outputs.replaced }}
 
 runs:
   using: composite
@@ -64,6 +73,7 @@ runs:
         VERSION: ${{ inputs.version }}
         DIR: ${{ inputs.dir }}
         SOURCE: ${{ inputs.source }}
+        RECIPE: ${{ inputs.recipe }}
         PLATFORM: ${{ inputs.platform }}
         ACL: ${{ inputs.acl }}
         STORAGE_BUCKET: ${{ inputs.bucket }}

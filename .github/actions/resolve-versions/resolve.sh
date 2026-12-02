@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Writes the versions in the env files that have no package yet to GITHUB_OUTPUT, as a JSON list of
-# {version, image, files} for a job matrix. {.yq.path} in the file rules is replaced with that value.
+# Writes the versions in the env files that have no package yet, or whose package was built from other
+# file rules, to GITHUB_OUTPUT as a JSON list of {version, image, files} for a job matrix. {.yq.path} in
+# the file rules is replaced with that value.
 set -euo pipefail
 # shellcheck source=SCRIPTDIR/../lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
@@ -62,10 +63,15 @@ for env_file in $ENV_FILES; do
   seen[$version]="$image"$'\n'"$rules"
 
   key=$(package_key "$PROJECT" "$COMPONENT" "$version" "$arch")
-  if object_exists "$key.sha256"; then
-    echo "::notice::$key is already uploaded, keeping it"
-    continue
-  fi
+  recipe_sha=$(recipe_sha256 "$rules")
+  state=$(package_state "$key" "$recipe_sha")
+  case $state in
+    same)
+      echo "::notice::$key is already uploaded with the same file rules, keeping it"
+      continue
+      ;;
+    changed) echo "::notice::the file rules of $key changed, it will be replaced" ;;
+  esac
   matrix=$(jq -c --arg v "$version" --arg i "$image" --arg f "$rules" \
     '. + [{version: $v, image: $i, files: $f}]' <<<"$matrix")
 done
