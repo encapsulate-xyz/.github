@@ -1,0 +1,49 @@
+name: Prune old packages
+description: >-
+  Deletes the packages of a component except the most recently published versions. Versions in protect
+  are never deleted, even when they are older.
+
+inputs:
+  project:
+    description: First part of the object path (e.g. mina)
+    required: true
+  component:
+    description: Package name, the group_vars key (e.g. validator)
+    required: true
+  keep:
+    description: How many of the most recently published versions to keep, at least 1
+    required: true
+  protect:
+    description: JSON list of versions to never delete (the ones in use)
+    required: true
+  bucket:
+    description: Bucket name
+    required: true
+  region:
+    description: Bucket region (auto for Cloudflare R2)
+    required: true
+  endpoint:
+    description: S3 endpoint; empty means https://<region>.digitaloceanspaces.com
+    default: ""
+  access_key:
+    description: Access key ID, allowed to list and delete objects
+    required: true
+  secret_key:
+    description: Secret access key
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PROJECT: ${{ inputs.project }}
+        COMPONENT: ${{ inputs.component }}
+        KEEP: ${{ inputs.keep }}
+        PROTECT: ${{ inputs.protect }}
+        STORAGE_BUCKET: ${{ inputs.bucket }}
+        STORAGE_REGION: ${{ inputs.region }}
+        STORAGE_ENDPOINT: ${{ inputs.endpoint }}
+        AWS_ACCESS_KEY_ID: ${{ inputs.access_key }}
+        AWS_SECRET_ACCESS_KEY: ${{ inputs.secret_key }}
+      run: bash "$GITHUB_ACTION_PATH/prune.sh"
