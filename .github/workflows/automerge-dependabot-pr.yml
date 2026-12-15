@@ -63,7 +63,7 @@ jobs:
           CHECKS_QUERY='query($owner: String!, $name: String!, $number: Int!) {
             repository(owner: $owner, name: $name) { pullRequest(number: $number) { title
               commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { __typename
-                ... on CheckRun { name status conclusion }
+                ... on CheckRun { databaseId name status conclusion }
                 ... on StatusContext { context state } } } } } } } } } }'
 
           mkdir -p out
@@ -96,7 +96,7 @@ jobs:
               # Read its checks first: --admin below merges past them, so a PR is only merged when none failed and
               # none is still running. A repo with no CI has no checks, and its PRs merge.
               # GraphQL straight, not `gh pr view --json statusCheckRollup`: that also asks for each check's workflow
-              # run, which needs the app to read Actions. Name, status and conclusion need only Checks and Commit
+              # run, which needs the app to read Actions. The fields asked for here need only Checks and Commit
               # statuses (read), which the app has.
               if ! VIEW=$(gh api graphql -f query="$CHECKS_QUERY" -F owner="${REPO%/*}" -F name="${REPO#*/}" -F number="$PR" \
                   --jq '.data.repository.pullRequest | {title, statusCheckRollup: (.commits.nodes[0].commit.statusCheckRollup.contexts.nodes // [])}' \
@@ -106,8 +106,15 @@ jobs:
                 continue
               fi
               TITLE=$(jq -r '.title' <<< "$VIEW")
-              # one line per check that is not a pass: "fail <name>" or "pending <name>" (check runs and commit statuses)
-              CHECKS=$(jq -r '.statusCheckRollup[] |
+              # one line per check that is not a pass: "fail <name>" or "pending <name>" (check runs and commit statuses).
+              # A commit keeps the check runs of every workflow run on it, so an old failure stays listed after a newer
+              # run passes: only the newest run of each name counts (the highest id; a queued run has no start time).
+              # Skipped and neutral runs are dropped first, so they never hide a failure. Two workflows with the same
+              # job name would count as one check here: keep job names unique within a tracked repo.
+              CHECKS=$(jq -r '.statusCheckRollup |
+                (map(select(.__typename == "CheckRun" and ((.conclusion // "") | test("^(SKIPPED|NEUTRAL)$") | not)))
+                  | group_by(.name) | map(max_by(.databaseId)))
+                + map(select(.__typename != "CheckRun")) | .[] |
                 if .__typename == "CheckRun" then
                   (if .status != "COMPLETED" then "pending"
                    elif ((.conclusion // "") | test("^(FAILURE|TIMED_OUT|CANCELLED|ACTION_REQUIRED|STARTUP_FAILURE)$")) then "fail"
