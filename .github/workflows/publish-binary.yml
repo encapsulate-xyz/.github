@@ -42,6 +42,12 @@ on:
         description: Canned ACL for uploads; empty skips it (Cloudflare R2 has no object ACLs)
         type: string
         default: public-read
+      keep:
+        description: >-
+          How many of the most recently published versions to keep; older ones are deleted after
+          publishing, except those still in the env files. 0 keeps all. Needs a key that can delete.
+        type: number
+        default: 5
     # Kept as secrets of the publish-binary environment in the calling repo, limited to its main
     # branch, so a push to another branch can't upload. Not required: GitHub doesn't say whether a
     # secret that only exists in an environment passes that check, and the scripts fail on an empty one.
@@ -70,6 +76,7 @@ jobs:
     outputs:
       matrix: ${{ steps.resolve.outputs.matrix }}
       count: ${{ steps.resolve.outputs.count }}
+      in_use: ${{ steps.resolve.outputs.in_use }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -127,6 +134,33 @@ jobs:
           source: ${{ steps.extract.outputs.digest }}
           platform: ${{ inputs.platform }}
           acl: ${{ inputs.acl }}
+          bucket: ${{ secrets.SPACES_BUCKET }}
+          region: ${{ secrets.SPACES_REGION }}
+          endpoint: ${{ secrets.SPACES_ENDPOINT }}
+          access_key: ${{ secrets.SPACES_ACCESS_KEY }}
+          secret_key: ${{ secrets.SPACES_SECRET_KEY }}
+
+  prune:
+    name: Delete old versions
+    needs: [resolve, publish]
+    # also when there was nothing to publish, but not when a publish failed
+    if: >-
+      !cancelled() && inputs.keep != 0 && needs.resolve.result == 'success'
+      && (needs.publish.result == 'success' || needs.publish.result == 'skipped')
+    runs-on: ubuntu-24.04
+    environment: publish-binary
+    timeout-minutes: 10
+    concurrency:
+      group: prune-binary-${{ github.repository }}-${{ inputs.component }}
+      cancel-in-progress: false
+    steps:
+      - name: Prune old packages
+        uses: encapsulate-xyz/.github/.github/actions/prune-packages@main
+        with:
+          project: ${{ inputs.project }}
+          component: ${{ inputs.component }}
+          keep: ${{ inputs.keep }}
+          protect: ${{ needs.resolve.outputs.in_use }}
           bucket: ${{ secrets.SPACES_BUCKET }}
           region: ${{ secrets.SPACES_REGION }}
           endpoint: ${{ secrets.SPACES_ENDPOINT }}

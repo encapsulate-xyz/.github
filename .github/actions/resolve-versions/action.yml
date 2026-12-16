@@ -54,6 +54,9 @@ outputs:
   count:
     description: Number of versions in matrix
     value: ${{ steps.resolve.outputs.count }}
+  in_use:
+    description: JSON list of all versions in the env files, published or not
+    value: ${{ steps.resolve.outputs.in_use }}
 
 runs:
   using: composite

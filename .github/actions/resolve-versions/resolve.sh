@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Writes the versions in the env files that have no package yet, or whose package was built from other
 # file rules, to GITHUB_OUTPUT as a JSON list of {version, image, files} for a job matrix. {.yq.path} in
-# the file rules is replaced with that value.
+# the file rules is replaced with that value. Also writes in_use, all versions in the env files.
 set -euo pipefail
 # shellcheck source=SCRIPTDIR/../lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
@@ -80,4 +80,5 @@ echo "versions to publish: $(jq -r 'map(.version) | join(", ")' <<<"$matrix")"
 {
   echo "matrix=$matrix"
   echo "count=$(jq length <<<"$matrix")"
+  echo "in_use=$(jq -cn '$ARGS.positional' --args "${!seen[@]}")"
 } >>"$GITHUB_OUTPUT"
